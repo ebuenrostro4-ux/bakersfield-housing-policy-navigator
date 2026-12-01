@@ -83,3 +83,11 @@ Setup, role management, imports, tasks/progress, backup/recovery, Git/Render rol
 - `tests/public-demo-smoke.mjs`
 - `tests/storage.test.ts`
 - `docs/CHANGE_REPORT.md`
+
+## December 1, 2026 — policy filters and disabled Outlook demo
+
+Added combined All/Local/County/State, policy type and search filters to the existing policy libraries. Imports support multiple editable types and conservative source suggestions; details retain source links, text and legal evidence. Existing private database records retain an Unclassified/review-needed state until an employee confirms metadata. This is classification, not verification of law. Document replacement preserves saved classifications for renewed review.
+
+Scheduling now includes Month/Week/Day, Today, Add Event and an explicit Outlook setup dialog. Public demo events use the existing browser workspace and survive reload/reset without discarding imports or tasks. Exactly two designated fictional policies remain; no test policies or calendar events are seeded in production.
+
+The private integration uses MSAL authorization code/PKCE, state/nonce validation, single-tenant employee matching, encrypted per-user token caches, delegated Graph calendar access, source-linked idempotent creates and manual two-way synchronization with conflicts. Shared calendars require an IT allowlist. Public server guards and the free preview launcher disable real Outlook access. No paid service was enabled. Microsoft/City authorization and a live test account remain unavailable; external acceptance is pending, as detailed in `OUTLOOK_SETUP.md`. Existing analysis behavior is unchanged; no live AI provider was enabled.

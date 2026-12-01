@@ -40,7 +40,7 @@ export type PolicyCatalog = {
   history: { when: string; description: string; sourceUrl: string }[];
   impacts: { area: string; suggestion: string }[];
 };
-export type Policy = {
+export type Policy = Partial<import("./policy-classification").Classification> & {
   id: string;
   title: string;
   billNumber: string;

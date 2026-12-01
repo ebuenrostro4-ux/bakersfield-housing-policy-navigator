@@ -16,6 +16,7 @@
     "admin:bootstrap": "node scripts/bootstrap-admin.mjs"
   },
   "dependencies": {
+    "@azure/msal-node": "^7.2.3",
     "@prisma/client": "6.19.3",
     "@tailwindcss/postcss": "^4.1.0",
     "lucide-react": "^0.468.0",

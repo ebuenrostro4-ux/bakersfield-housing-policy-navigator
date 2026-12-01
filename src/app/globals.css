@@ -4583,3 +4583,38 @@ button:disabled { cursor: not-allowed; }
   .scheduling-dashboard .role-page-heading > .btn { grid-column: 1; grid-row: auto; justify-self: start; }
   .scheduling-dashboard .role-page-heading p { grid-row: 3; }
 }
+
+/* Shared compact policy controls and calendar, using the existing green palette. */
+.policy-filter-controls { margin: 1.4rem 0; }
+.jurisdiction-tabs { display:flex; flex-wrap:wrap; gap:.25rem; padding:.25rem; border:1px solid var(--border, #d5dfd2); border-radius:.5rem; width:fit-content; }
+.jurisdiction-tabs button { padding:.5rem .9rem; border:0; border-radius:.35rem; background:transparent; color:inherit; cursor:pointer; }
+.jurisdiction-tabs button[aria-pressed="true"] { background:#193f31; color:#fff; }
+.policy-search-row { display:grid; grid-template-columns:minmax(0,1fr) minmax(180px,260px); gap:1rem; margin-top:1rem; }
+.classification-fields { border:1px solid #d5dfd2; padding:1rem; border-radius:.5rem; display:grid; gap:1rem; min-width:0; }
+.classification-fields legend { font-weight:600; padding:0 .35rem; }
+.policy-type-options { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:.6rem; margin:.7rem 0; }
+.policy-type-options label, .calendar-checkbox { display:flex; align-items:center; gap:.5rem; font-size:.9rem; }
+.policy-type-options input, .calendar-checkbox input { width:1rem; height:1rem; flex:none; }
+.outlook-calendar { min-width:0; }
+.calendar-connection { display:flex; align-items:center; justify-content:space-between; gap:1rem; flex-wrap:wrap; margin-bottom:1rem; font-size:.9rem; }
+.calendar-connection .btn { padding:.5rem .7rem; font-size:.9rem; }
+.outlook-calendar .calendar-heading { margin:1rem 0; }
+.outlook-calendar .workspace-section-heading { gap:.8rem; flex-wrap:wrap; margin-bottom:1rem; }
+.calendar-event-title { display:block; max-width:100%; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; font-size:.7rem; color:#194a36; }
+.calendar-day { min-width:0; }
+.calendar-day.selected .calendar-event-title { color:inherit; }
+.calendar-day strong { font-size:.75rem; }
+.calendar-day small { font-size:.65rem; }
+.calendar-grid.calendar-view-day { display:grid; grid-template-columns:1fr; }
+.calendar-grid.calendar-view-week .calendar-day { min-height:110px; }
+.calendar-agenda { margin-top:1.3rem; }
+.event-fields { border:0; margin:0; padding:0; min-width:0; }
+@media(max-width:700px) {
+  .policy-search-row { grid-template-columns:1fr; gap:.6rem; }
+  .policy-type-options { grid-template-columns:1fr; }
+  .outlook-calendar .calendar-heading { align-items:flex-start; flex-direction:column; gap:.7rem; }
+  .outlook-calendar .calendar-day { min-height:65px; padding:.3rem; }
+  .calendar-event-title { font-size:.6rem; }
+  .calendar-grid.calendar-view-week .calendar-day { min-height:80px; }
+  .outlook-calendar .calendar-navigation { display:flex; align-items:center; }
+}

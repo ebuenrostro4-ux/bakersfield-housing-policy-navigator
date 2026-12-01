@@ -1,4 +1,6 @@
 "use client";
+import EmployeeCalendar from "./calendar-panel";
+import { ClassificationEditor } from "./policy-filters";
 import MeetingDemo from "./meeting-demo";
 import { useState, useEffect, useCallback, FormEvent } from "react";
 import Link from "next/link";
@@ -470,7 +472,7 @@ export default function Navigator() {
             <Analyzer data={data} saved={saved} onSelect={setSelected} />
           )}
           {view === "tracker" && (
-            <EmployeeTasks data={data} onTask={setTask} saved={saved} />
+            <><EmployeeCalendar tasks={data.tasks} policies={data.policies} onOpenTask={setTask} refreshTasks={async()=>{await saved("");}} /><EmployeeTasks data={data} onTask={setTask} saved={saved} /></>
           )}
           {(view === "gaps" || view === "compare") &&
             (data.publicDemo ? (
@@ -1979,6 +1981,7 @@ function PolicyDetail({
         )}
       </div>
       <div className="modal-body">
+        {data.user.role !== "VIEWER" && <ClassificationEditor key={`${p.id}-${p.updatedAt}`} policy={p} save={async (value) => { await request(`/api/policies/${p.id}`, value, "PATCH"); await saved("Classification saved."); }} />}
         {tab !== "overview" && (
           <div className="detail-back">
             <button

@@ -1,6 +1,6 @@
 import type { AnalysisResult, Task } from "./types";
 import { reviewDocument } from "./document-review";
-export type DemoPolicy = {
+export type DemoPolicy = Partial<import("./policy-classification").Classification> & {
   id: string;
   title: string;
   text: string;
@@ -25,6 +25,7 @@ export type MeetingState = {
   policies: DemoPolicy[];
   tasks: Task[];
   activity: string[];
+  calendarEvents?: import("./calendar").CalendarEntry[];
 };
 export const DEMO_LABEL = "DEMO POLICY — FICTIONAL EXAMPLE";
 const definitions = [
@@ -112,6 +113,7 @@ export function resetMeetingDemo(state: MeetingState): MeetingState {
   const initial = demoInitialState(),
     ids = new Set(initial.policies.map((p) => p.id));
   return {
+    ...state,
     policies: [
       ...initial.policies,
       ...state.policies.filter((p) => !ids.has(p.id)),

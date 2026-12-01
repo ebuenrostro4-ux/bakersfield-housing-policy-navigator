@@ -1,3 +1,9 @@
+import {
+  classificationOf,
+  JURISDICTIONS,
+  POLICY_TYPES,
+  suggestClassification,
+} from "./policy-classification";
 import { matchingCatalog, catalogMetadata } from "./policy-catalog";
 import { NextResponse } from "next/server";
 import type { Policy, Prisma, PrismaClient } from "@prisma/client";
@@ -176,7 +182,12 @@ export function policyJSON(policy: Policy) {
     /* Invalid legacy analysis remains unavailable. */
   }
   const entry = matchingCatalog(policy);
-  return { ...rest, analysis, catalog: entry ? catalogMetadata(entry) : null };
+  return {
+    ...rest,
+    ...classificationOf(policy),
+    analysis,
+    catalog: entry ? catalogMetadata(entry) : null,
+  };
 }
 
 export async function audit(
@@ -254,4 +265,55 @@ export function correctedAnalysis(
     );
   }
   return JSON.stringify(cleaned);
+}
+
+/** Whitelisted metadata; this does not confer legal verification. */
+export function classificationData(
+  body: Record<string, unknown>,
+  source: {
+    title: string;
+    sourceText: string;
+    sourceUrl: string;
+    jurisdiction?: string;
+    policyTypesJson?: string;
+    classificationReviewed?: boolean;
+  },
+  partial = false,
+) {
+  if (
+    partial &&
+    !["jurisdiction", "policyTypes", "classificationReviewed"].some(
+      (key) => key in body,
+    )
+  )
+    return {};
+  const suggested = partial
+    ? classificationOf(source)
+    : suggestClassification(source);
+  const jurisdiction = enumValue(
+    body.jurisdiction ?? suggested.jurisdiction,
+    JURISDICTIONS,
+    "jurisdiction",
+  );
+  const types = body.policyTypes ?? suggested.policyTypes;
+  if (
+    !Array.isArray(types) ||
+    types.length > POLICY_TYPES.length ||
+    types.some(
+      (type) =>
+        typeof type !== "string" ||
+        !POLICY_TYPES.includes(type as (typeof POLICY_TYPES)[number]),
+    )
+  )
+    throw new ApiError(400, "Select valid policy types.");
+  if (
+    body.classificationReviewed !== undefined &&
+    typeof body.classificationReviewed !== "boolean"
+  )
+    throw new ApiError(400, "Invalid classification review value.");
+  return {
+    jurisdiction,
+    policyTypesJson: JSON.stringify([...new Set(types)]),
+    classificationReviewed: body.classificationReviewed === true,
+  };
 }

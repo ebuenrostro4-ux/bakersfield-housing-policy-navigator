@@ -1,4 +1,15 @@
 "use client";
+import {
+  PolicyFilters,
+  ClassificationFields,
+  ClassificationEditor,
+} from "./policy-filters";
+import {
+  classificationOf,
+  suggestClassification,
+  matchesPolicyFilters,
+  type Classification,
+} from "@/lib/policy-classification";
 import { useState, useEffect, FormEvent } from "react";
 import Link from "next/link";
 import type {
@@ -150,6 +161,11 @@ export function PolicyImport({
   saved: (s: string) => Promise<void>;
   existing?: Policy;
 }) {
+  const [classification, setClassification] = useState<Classification>(
+    existing
+      ? classificationOf(existing)
+      : suggestClassification({ title: "" }),
+  );
   const [file, setFile] = useState<File | null>(null),
     [form, setForm] = useState({
       title: "",
@@ -196,6 +212,9 @@ export function PolicyImport({
         target ? `/api/policies/${target}/versions` : "/api/policies",
         {
           ...form,
+          ...(classification.classificationReviewed
+            ? classification
+            : suggestClassification(form)),
           reportedEffectiveDate: String(
             new FormData(e.currentTarget as HTMLFormElement).get(
               "reportedEffectiveDate",
@@ -338,6 +357,15 @@ export function PolicyImport({
               {error}
             </p>
           )}
+          <ClassificationFields
+            value={
+              classification.classificationReviewed
+                ? classification
+                : suggestClassification(form)
+            }
+            onChange={setClassification}
+            onSuggest={() => setClassification(suggestClassification(form))}
+          />
           <button
             className="btn primary"
             disabled={busy || form.sourceText.length < 40}
@@ -358,6 +386,8 @@ export function EmployeeLibrary({
   onSelect: (p: Policy) => void;
   onImport: (mode: "import" | "paste") => void;
 }) {
+  const [jurisdiction, setJurisdiction] = useState("All"),
+    [policyType, setPolicyType] = useState("All Types");
   const [search, setSearch] = useState(""),
     [status, setStatus] = useState(""),
     [source, setSource] = useState(""),
@@ -366,9 +396,7 @@ export function EmployeeLibrary({
     (p) =>
       !p.sample &&
       !p.archived &&
-      `${p.title} ${p.billNumber}`
-        .toLowerCase()
-        .includes(search.toLowerCase()) &&
+      matchesPolicyFilters(p, { jurisdiction, type: policyType, search }) &&
       (!status || p.reviewStatus === status) &&
       p.sourceUrl.toLowerCase().includes(source.toLowerCase()) &&
       (!after || p.createdAt.slice(0, 10) >= after),
@@ -376,10 +404,6 @@ export function EmployeeLibrary({
   return (
     <>
       <h1>Policies</h1>
-      <p>
-        Import a document or paste policy text, review it, then request an
-        explanation.
-      </p>
       {data.user.role !== "VIEWER" && (
         <div className="home-action-grid">
           <button className="btn primary" onClick={() => onImport("import")}>
@@ -391,14 +415,15 @@ export function EmployeeLibrary({
         </div>
       )}
       <section className="panel research-panel">
+        <PolicyFilters
+          jurisdiction={jurisdiction}
+          type={policyType}
+          search={search}
+          onJurisdiction={setJurisdiction}
+          onType={setPolicyType}
+          onSearch={setSearch}
+        />
         <div className="form-grid">
-          <Field label="Search policies">
-            <input
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Policy name or bill number"
-            />
-          </Field>
           <Field label="Review status">
             <select value={status} onChange={(e) => setStatus(e.target.value)}>
               <option value="">All statuses</option>
@@ -439,29 +464,18 @@ export function EmployeeLibrary({
             <div>
               <h3>{p.title}</h3>
               <p>
-                {p.billNumber || "No identifier"} · {p.reviewStatus} · Version{" "}
-                {p.version}
+                {classificationOf(p).jurisdiction} ·{" "}
+                {classificationOf(p).policyTypes.join(", ") ||
+                  "Type needs review"}{" "}
+                · {p.reviewStatus}
               </p>
-              <p>
-                {p.sourceUrl ? (
-                  <OfficialLink url={p.sourceUrl}>Original source</OfficialLink>
-                ) : (
-                  "Source link not provided"
-                )}
-              </p>
-              <small>
-                Added {formatDate(p.createdAt)} by{" "}
-                {p.uploadedBy || "Legacy record — uploader not recorded"} ·
-                Updated {formatDate(p.updatedAt)}
-              </small>
-              <p>
-                Effective:{" "}
-                {p.effectiveDate
-                  ? `${formatDate(p.effectiveDate, true)} (source-backed)`
-                  : p.reportedEffectiveDate
-                    ? `${formatDate(p.reportedEffectiveDate, true)} (unverified)`
-                    : "Not verified"}
-              </p>
+              {(p.effectiveDate || p.reportedEffectiveDate) && (
+                <small>
+                  Effective{" "}
+                  {formatDate(p.effectiveDate || p.reportedEffectiveDate, true)}
+                  {!p.effectiveDate && " (unverified)"}
+                </small>
+              )}
             </div>
             <div className="detail-tools">
               <button className="btn secondary" onClick={() => onSelect(p)}>
@@ -575,7 +589,7 @@ export function EmployeeTaskEditor({
           }
         }}
       >
-        {task.id && <TaskProgress task={task as Task}/>}
+        {task.id && <TaskProgress task={task as Task} />}
         <fieldset
           className="plain-fieldset form-stack"
           disabled={busy || readOnly}
