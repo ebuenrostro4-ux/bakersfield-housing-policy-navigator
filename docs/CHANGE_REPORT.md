@@ -91,3 +91,8 @@ Added combined All/Local/County/State, policy type and search filters to the exi
 Scheduling now includes Month/Week/Day, Today, Add Event and an explicit Outlook setup dialog. Public demo events use the existing browser workspace and survive reload/reset without discarding imports or tasks. Exactly two designated fictional policies remain; no test policies or calendar events are seeded in production.
 
 The private integration uses MSAL authorization code/PKCE, state/nonce validation, single-tenant employee matching, encrypted per-user token caches, delegated Graph calendar access, source-linked idempotent creates and manual two-way synchronization with conflicts. Shared calendars require an IT allowlist. Public server guards and the free preview launcher disable real Outlook access. No paid service was enabled. Microsoft/City authorization and a live test account remain unavailable; external acceptance is pending, as detailed in `OUTLOOK_SETUP.md`. Existing analysis behavior is unchanged; no live AI provider was enabled.
+
+
+## December 1, 2026 — client housing policy categories
+
+Added Planning, Zoning, Permitting, Building Code, Financial Subsidies and Fair Housing as the first policy type choices in search and classification controls. Planning and Building Code replace the overlapping Housing Planning/Building Standards labels; legacy saved values remain readable and filterable through aliases, without rewriting source records. Financial Subsidies and Fair Housing have conservative, reviewable source suggestions. Other distinct existing categories remain available; general Funding records are not assumed to describe subsidies. “Financial Subsides” from the supplied feedback is displayed as “Financial Subsidies.”

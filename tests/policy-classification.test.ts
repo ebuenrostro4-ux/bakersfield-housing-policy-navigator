@@ -130,3 +130,67 @@ test("multiple suggestions stay unreviewed and manual corrections survive serial
     ),
   );
 });
+
+test("requested categories have source suggestions and keep general funding separate", () => {
+  assert.deepEqual(POLICY_TYPES.slice(0, 6), [
+    "Planning",
+    "Zoning",
+    "Permitting",
+    "Building Code",
+    "Financial Subsidies",
+    "Fair Housing",
+  ]);
+  for (const [title, expected] of [
+    ["Housing Element and General Plan", "Planning"],
+    ["Residential Building Code", "Building Code"],
+    ["Rental Assistance and Housing Vouchers", "Financial Subsidies"],
+    ["Affordable Housing Tax Credits", "Financial Subsidies"],
+    ["Fair Housing and Reasonable Accommodations", "Fair Housing"],
+  ]) {
+    const suggestion = suggestClassification({ title });
+    assert.ok(
+      suggestion.policyTypes.includes(
+        expected as (typeof POLICY_TYPES)[number],
+      ),
+      title,
+    );
+    assert.equal(suggestion.classificationReviewed, false);
+  }
+  assert.deepEqual(
+    suggestClassification({ title: "Program Funding Appropriation" })
+      .policyTypes,
+    ["Funding"],
+  );
+});
+
+test("legacy planning and building labels remain searchable without losing saved metadata", () => {
+  const saved = {
+    title: "Existing policy",
+    jurisdiction: "State",
+    policyTypesJson: '["Housing Planning","Building Standards","Funding"]',
+    classificationReviewed: true,
+  };
+  const before = JSON.stringify(saved);
+  assert.deepEqual(classificationOf(saved).policyTypes, [
+    "Planning",
+    "Building Code",
+    "Funding",
+  ]);
+  for (const type of ["Planning", "Building Code"])
+    assert.equal(
+      matchesPolicyFilters(saved, {
+        jurisdiction: "State",
+        type,
+        search: "existing",
+      }),
+      true,
+    );
+  assert.equal(JSON.stringify(saved), before);
+  assert.equal(
+    classificationData(
+      { policyTypes: ["Housing Planning", "Planning", "Building Standards"] },
+      { title: "Existing", sourceText: "", sourceUrl: "" },
+    ).policyTypesJson,
+    '["Planning","Building Code"]',
+  );
+});

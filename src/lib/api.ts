@@ -1,4 +1,5 @@
 import {
+  canonicalPolicyType,
   classificationOf,
   JURISDICTIONS,
   POLICY_TYPES,
@@ -299,11 +300,7 @@ export function classificationData(
   if (
     !Array.isArray(types) ||
     types.length > POLICY_TYPES.length ||
-    types.some(
-      (type) =>
-        typeof type !== "string" ||
-        !POLICY_TYPES.includes(type as (typeof POLICY_TYPES)[number]),
-    )
+    types.some((type) => !canonicalPolicyType(type))
   )
     throw new ApiError(400, "Select valid policy types.");
   if (
@@ -313,7 +310,9 @@ export function classificationData(
     throw new ApiError(400, "Invalid classification review value.");
   return {
     jurisdiction,
-    policyTypesJson: JSON.stringify([...new Set(types)]),
+    policyTypesJson: JSON.stringify([
+      ...new Set(types.map(canonicalPolicyType)),
+    ]),
     classificationReviewed: body.classificationReviewed === true,
   };
 }

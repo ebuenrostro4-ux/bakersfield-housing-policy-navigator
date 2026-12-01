@@ -407,7 +407,7 @@ try {
     ).status === 403,
     "Viewer cannot replace policy documents",
   );
-  check(updated.data.policy.jurisdiction === "County" && updated.data.policy.policyTypes.join(",") === "Funding,Housing Planning", "Document replacement preserves saved classification for renewed review");
+  check(updated.data.policy.jurisdiction === "County" && updated.data.policy.policyTypes.join(",") === "Funding,Planning", "Document replacement preserves saved classification for renewed review");
   const notices = await call("/api/workspace", { cookie: cookies.staff });
   check(
     notices.data.notifications.some((n) =>

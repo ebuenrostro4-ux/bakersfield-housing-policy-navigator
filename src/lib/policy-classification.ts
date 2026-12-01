@@ -6,18 +6,28 @@ export const JURISDICTIONS = [
 ] as const;
 export type Jurisdiction = (typeof JURISDICTIONS)[number];
 export const POLICY_TYPES = [
+  "Planning",
   "Zoning",
   "Permitting",
+  "Building Code",
+  "Financial Subsidies",
+  "Fair Housing",
   "Land Use",
   "Housing Development",
   "Affordable Housing",
   "Funding",
-  "Housing Planning",
-  "Building Standards",
   "Tenant Protections",
   "Other",
 ] as const;
 export type PolicyType = (typeof POLICY_TYPES)[number];
+/** Keep older saved classifications usable without rewriting their source records. */
+export function canonicalPolicyType(value: unknown): PolicyType | undefined {
+  if (value === "Housing Planning") return "Planning";
+  if (value === "Building Standards") return "Building Code";
+  return POLICY_TYPES.includes(value as PolicyType)
+    ? (value as PolicyType)
+    : undefined;
+}
 export type Classification = {
   jurisdiction: Jurisdiction;
   policyTypes: PolicyType[];
@@ -70,20 +80,28 @@ export function suggestClassification(source: Source): Classification {
     .slice(0, 35)
     .join("\n")}`;
   const rules: [PolicyType, RegExp][] = [
+    [
+      "Planning",
+      /\b(?:planning|housing\s+(?:element|plans?)|general\s+plan|RHNA)\b/i,
+    ],
     ["Zoning", /\b(?:zoning|R-[123]\s+zone|rezon(?:e|ing))\b/i],
     ["Permitting", /\bpermit(?:ting|s)?\b/i],
+    [
+      "Building Code",
+      /\b(?:(?:building|residential)\s+codes?|building\s+standards|construction\s+standards)\b/i,
+    ],
+    [
+      "Financial Subsidies",
+      /\b(?:subsid(?:y|ies)|(?:housing|rental|down[ -]?payment)\s+assistance|housing\s+vouchers?|(?:housing\s+)?tax\s+credits?)\b/i,
+    ],
+    [
+      "Fair Housing",
+      /\b(?:fair\s+housing|housing\s+discrimination|reasonable\s+accommodations?|affirmatively\s+furthering)\b/i,
+    ],
     ["Land Use", /\bland[ -]use\b/i],
     ["Housing Development", /\b(?:housing|residential)\s+development\b/i],
     ["Affordable Housing", /\baffordable\s+housing\b/i],
-    [
-      "Funding",
-      /\b(?:funding|grants?|appropriation|housing\s+tax\s+credits?)\b/i,
-    ],
-    ["Housing Planning", /\b(?:housing\s+(?:element|plan(?:ning)?)|RHNA)\b/i],
-    [
-      "Building Standards",
-      /\b(?:building\s+(?:code|standards)|construction\s+standards)\b/i,
-    ],
+    ["Funding", /\b(?:funding|grants?|appropriation)\b/i],
     [
       "Tenant Protections",
       /\b(?:tenant\s+protection|eviction|rent\s+(?:control|stabilization))s?\b/i,
@@ -121,9 +139,10 @@ export function classificationOf(
     policyTypes: Array.isArray(types)
       ? [
           ...new Set(
-            types.filter((type): type is PolicyType =>
-              POLICY_TYPES.includes(type as PolicyType),
-            ),
+            types.flatMap((type) => {
+              const canonical = canonicalPolicyType(type);
+              return canonical ? [canonical] : [];
+            }),
           ),
         ]
       : suggested.policyTypes,
