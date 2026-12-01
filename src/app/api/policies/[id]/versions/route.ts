@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { requireUser } from "@/lib/auth";
 import {
+  classificationData,
   ApiError,
   apiError,
   audit,
@@ -76,6 +77,12 @@ export async function POST(
           title,
           sourceText,
           sourceUrl,
+          ...classificationData(
+            body,
+            { ...before, title, sourceText, sourceUrl },
+            true,
+          ),
+          classificationReviewed: body.classificationReviewed === true,
           billNumber: stringValue(
             body.billNumber ?? before.billNumber,
             "Bill number",

@@ -8,6 +8,9 @@ datasource db {
 }
 
 model User {
+  outlookConnection OutlookConnection?
+  outlookAuthStates OutlookAuthState[]
+  calendarEvents CalendarEvent[]
   id           String    @id @default(cuid())
   name         String
   email        String    @unique
@@ -38,6 +41,9 @@ model Policy {
   title                String
   billNumber           String       @default("")
   category             String       @default("Administration")
+  jurisdiction         String       @default("Unclassified")
+  policyTypesJson      String       @default("[]")
+  classificationReviewed Boolean    @default(false)
   legislativeStatus    String       @default("Needs Verification")
   relevance            String       @default("Needs Review")
   impact               String       @default("")
@@ -167,4 +173,49 @@ model LoginAttempt {
   key String @id
   count Int @default(0)
   expiresAt DateTime
+}
+
+model OutlookConnection {
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId String @id
+  tenantId String
+  accountId String
+  email String
+  cacheCipher String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+model OutlookAuthState {
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  id String @id
+  userId String
+  verifierCipher String
+  expiresAt DateTime
+}
+model CalendarEvent {
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  id String @id @default(cuid())
+  userId String
+  sourceKey String
+  sourceType String @default("manual")
+  sourceId String @default("")
+  calendarId String
+  subject String
+  startLocal String
+  endLocal String
+  allDay Boolean @default(true)
+  kind String @default("Meeting")
+  location String @default("")
+  notes String @default("")
+  outlookEventId String?
+  transactionId String @unique
+  changeKey String @default("")
+  syncedFingerprint String @default("")
+  syncStatus String @default("Not synced")
+  webLink String @default("")
+  lastSyncedAt DateTime?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  @@unique([userId, calendarId, sourceKey])
+  @@index([userId, startLocal])
 }

@@ -7,13 +7,28 @@ import {
   DEMO_ROLES,
   type DemoRole,
 } from "@/lib/demo-roles";
+import {
+  PolicyFilters,
+  ClassificationFields,
+  ClassificationEditor,
+} from "./policy-filters";
+import {
+  classificationOf,
+  suggestClassification,
+  matchesPolicyFilters,
+  type Classification,
+} from "@/lib/policy-classification";
+import { calendarInput } from "@/lib/calendar";
 import RestoredWelcome from "./restored-welcome";
 import PolicyDetails from "./policy-details";
 import PolicyReview from "./policy-review";
 import PlannerWorkspace from "./planner-workspace";
 import ReviewerWorkspace from "./reviewer-workspace";
 import SchedulingWorkspace from "./scheduling-workspace";
-import { PUBLIC_DOCUMENT_LIMITS, PUBLIC_DOCUMENT_HELP } from "@/lib/document-limits";
+import {
+  PUBLIC_DOCUMENT_LIMITS,
+  PUBLIC_DOCUMENT_HELP,
+} from "@/lib/document-limits";
 import {
   LayoutDashboard,
   Library,
@@ -117,6 +132,8 @@ export default function MeetingDemo() {
     setEntryReady(true);
   }, []);
   const [reviewFilter, setReviewFilter] = useState("all");
+  const [jurisdiction, setJurisdiction] = useState("All"),
+    [policyType, setPolicyType] = useState("All Types");
   const roleInfo = roleDetails[demoRole];
   function switchRole(role: DemoRole) {
     sessionStorage.setItem("navigator-demo-entry-v1", role);
@@ -152,7 +169,11 @@ export default function MeetingDemo() {
           throw new Error(
             "Saved browser data could not be read. Keep existing site data for recovery; do not clear it.",
           );
-        if (!saved) await writeSaved(next);
+        next.policies = next.policies.map((p) => ({
+          ...p,
+          ...classificationOf(p),
+        }));
+        await writeSaved(next);
         setState(next);
       })
       .catch((e) =>
@@ -226,7 +247,13 @@ export default function MeetingDemo() {
   }
   async function analyze(p: DemoPolicy) {
     const at = new Date().toISOString();
-    const next = { ...p, analysis: meetingAnalysis(p), review: "Pending Review", analysisSubmittedAt: at, updatedAt: at };
+    const next = {
+      ...p,
+      analysis: meetingAnalysis(p),
+      review: "Pending Review",
+      analysisSubmittedAt: at,
+      updatedAt: at,
+    };
     await updatePolicy(next);
     setSelected(p.id);
     return next;
@@ -256,7 +283,13 @@ export default function MeetingDemo() {
         {t.policyId && (
           <p>
             Related policy:{" "}
-            <button className="text-link" onClick={() => setSelected(t.policyId!)}>{state!.policies.find((p) => p.id === t.policyId)?.title || "Archived policy"}</button>
+            <button
+              className="text-link"
+              onClick={() => setSelected(t.policyId!)}
+            >
+              {state!.policies.find((p) => p.id === t.policyId)?.title ||
+                "Archived policy"}
+            </button>
           </p>
         )}
         <TaskProgress task={t} />
@@ -324,10 +357,30 @@ export default function MeetingDemo() {
         </Link>
         <nav aria-label="Main navigation">
           {[
-            ["/", roleInfo.home, demoRole === "Reviewer" ? ClipboardCheck : LayoutDashboard],
-            ["/library", roleInfo.policies, demoRole === "Scheduling" ? Users : Library],
-            ["/analyzer", roleInfo.analyzer, demoRole === "Scheduling" ? ListChecks : demoRole === "Reviewer" ? SearchCheck : Sparkles],
-            ["/tracker", roleInfo.tasks, demoRole === "Scheduling" ? CalendarDays : ListChecks],
+            [
+              "/",
+              roleInfo.home,
+              demoRole === "Reviewer" ? ClipboardCheck : LayoutDashboard,
+            ],
+            [
+              "/library",
+              roleInfo.policies,
+              demoRole === "Scheduling" ? Users : Library,
+            ],
+            [
+              "/analyzer",
+              roleInfo.analyzer,
+              demoRole === "Scheduling"
+                ? ListChecks
+                : demoRole === "Reviewer"
+                  ? SearchCheck
+                  : Sparkles,
+            ],
+            [
+              "/tracker",
+              roleInfo.tasks,
+              demoRole === "Scheduling" ? CalendarDays : ListChecks,
+            ],
           ].map(([url, label, Icon]) => {
             const Glyph = Icon as typeof LayoutDashboard;
             return (
@@ -405,10 +458,7 @@ export default function MeetingDemo() {
           <span>
             <span className="mode-dot" />
             <strong>Student demo</strong>
-            <span className="banner-detail">
-              {" "}
-              · No live AI.
-            </span>
+            <span className="banner-detail"> · No live AI.</span>
           </span>
           <button onClick={() => setReset(true)}>Reset Demo</button>
         </div>
@@ -420,194 +470,350 @@ export default function MeetingDemo() {
           )}
           {notice && <p role="status">{notice}</p>}
           {view === "home" && demoRole === "Planner" && (
-            <PlannerWorkspace policies={active} tasks={visibleTasks} busy={busy}
-              onImport={setImporting} onOpen={(p) => setSelected(p.id)}
-              onAnalyze={async (p) => { await analyze(p); }}
+            <PlannerWorkspace
+              policies={active}
+              tasks={visibleTasks}
+              busy={busy}
+              onImport={setImporting}
+              onOpen={(p) => setSelected(p.id)}
+              onAnalyze={async (p) => {
+                await analyze(p);
+              }}
               onCreateTask={() => setTask(blankTask(""))}
-              onCreatePlan={openPlan} onViewTask={setTask} />
+              onCreatePlan={openPlan}
+              onViewTask={setTask}
+            />
           )}
-          {demoRole === "Reviewer" && (view === "home" || view === "analyze") && (
-            <ReviewerWorkspace policies={active} onOpen={(p) => setSelected(p.id)} />
-          )}
+          {demoRole === "Reviewer" &&
+            (view === "home" || view === "analyze") && (
+              <ReviewerWorkspace
+                policies={active}
+                onOpen={(p) => setSelected(p.id)}
+              />
+            )}
           {demoRole === "Scheduling" && (
-            <SchedulingWorkspace key={path} tasks={visibleTasks}
-              initialView={view === "home" || view === "tasks" ? "calendar" : "list"}
-              onCreate={(date) => setTask({ ...blankTask(""), dueDate: date || null })}
-              onOpen={setTask} renderTask={card} />
+            <SchedulingWorkspace
+              key={path}
+              tasks={visibleTasks}
+              events={state.calendarEvents || []}
+              onSaveEvent={async (event, clientId) => {
+                const fields = calendarInput(event),
+                  old = (state.calendarEvents || []).find((item) =>
+                    event.id
+                      ? item.id === event.id
+                      : event.sourceType !== "manual" &&
+                        item.sourceType === event.sourceType &&
+                        item.sourceId === event.sourceId,
+                  ),
+                  id = old?.id || clientId;
+                const saved = {
+                  ...event,
+                  ...fields,
+                  id,
+                  syncStatus: "Demo · Browser only",
+                };
+                await save(
+                  {
+                    ...state,
+                    calendarEvents: old
+                      ? (state.calendarEvents || []).map((item) =>
+                          item.id === id ? saved : item,
+                        )
+                      : [...(state.calendarEvents || []), saved],
+                    tasks:
+                      event.sourceType === "task"
+                        ? state.tasks.map((task) =>
+                            task.id === event.sourceId
+                              ? {
+                                  ...task,
+                                  dueDate: fields.startLocal.slice(0, 10),
+                                  updatedAt: new Date().toISOString(),
+                                }
+                              : task,
+                          )
+                        : state.tasks,
+                  },
+                  "Demo event saved in this browser. Outlook is not connected.",
+                );
+              }}
+              initialView={
+                view === "home" || view === "tasks" ? "calendar" : "list"
+              }
+              onCreate={(date) =>
+                setTask({ ...blankTask(""), dueDate: date || null })
+              }
+              onOpen={setTask}
+              renderTask={card}
+            />
           )}
-          {(view === "policies" || view === "analyze") && demoRole !== "Scheduling" && !(demoRole === "Reviewer" && view === "analyze") && (
-            <>
-              <h1>
-                {view === "policies" ? roleInfo.policies : roleInfo.analyzer}
-              </h1>
-              <p>{roleInfo.description}</p>
-              <p>
-                Choose one of the two fictional examples, or add a public-source
-                document. Sample analyses are prepared examples, not live AI.
-              </p>
-              <div className="detail-tools">
-                <button
-                  className="btn primary"
-                  onClick={() => setImporting("import")}
-                >
-                  Import Policy
-                </button>
-                <button
-                  className="btn secondary"
-                  onClick={() => setImporting("paste")}
-                >
-                  Copy &amp; Paste Policy
-                </button>
-                <button
-                  className="btn secondary"
-                  onClick={() => setArchive(!archive)}
-                >
-                  {archive ? "Show Active Policies" : "View Archived Policies"}
-                </button>
-              </div>
-              <Field label="Search policy name or source">
-                <input
-                  value={search}
-                  onChange={(e) => setSearch(e.target.value)}
-                />
-              </Field>
-              {demoRole === "Reviewer" && (
-                <Field label="Filter review status">
-                  <select
-                    value={reviewFilter}
-                    onChange={(e) => setReviewFilter(e.target.value)}
+          {(view === "policies" || view === "analyze") &&
+            demoRole !== "Scheduling" &&
+            !(demoRole === "Reviewer" && view === "analyze") && (
+              <>
+                <h1>
+                  {view === "policies" ? roleInfo.policies : roleInfo.analyzer}
+                </h1>
+                <div className="detail-tools">
+                  <button
+                    className="btn primary"
+                    onClick={() => setImporting("import")}
                   >
-                    <option value="all">All review statuses</option>
-                    {[
-                      "Pending Analysis",
-                      "Pending Review",
-                      "Reviewed",
-                      "Needs Revision",
-                    ].map((r) => (
-                      <option key={r}>{r}</option>
-                    ))}
-                  </select>
-                </Field>
-              )}
+                    Import Policy
+                  </button>
+                  <button
+                    className="btn secondary"
+                    onClick={() => setImporting("paste")}
+                  >
+                    Copy &amp; Paste Policy
+                  </button>
+                  <button
+                    className="btn secondary"
+                    onClick={() => setArchive(!archive)}
+                  >
+                    {archive
+                      ? "Show Active Policies"
+                      : "View Archived Policies"}
+                  </button>
+                </div>
+                <PolicyFilters
+                  jurisdiction={jurisdiction}
+                  type={policyType}
+                  search={search}
+                  onJurisdiction={setJurisdiction}
+                  onType={setPolicyType}
+                  onSearch={setSearch}
+                />
+                {demoRole === "Reviewer" && (
+                  <Field label="Filter review status">
+                    <select
+                      value={reviewFilter}
+                      onChange={(e) => setReviewFilter(e.target.value)}
+                    >
+                      <option value="all">All review statuses</option>
+                      {[
+                        "Pending Analysis",
+                        "Pending Review",
+                        "Reviewed",
+                        "Needs Revision",
+                      ].map((r) => (
+                        <option key={r}>{r}</option>
+                      ))}
+                    </select>
+                  </Field>
+                )}
+                <section aria-label="Filtered policies">
+                  {state.policies
+                    .filter(
+                      (p) =>
+                        p.archived === archive &&
+                        (reviewFilter === "all" || p.review === reviewFilter) &&
+                        matchesPolicyFilters(p, {
+                          jurisdiction,
+                          type: policyType,
+                          search,
+                        }),
+                    )
+                    .map((p) => {
+                      const classification = classificationOf(p);
+                      return (
+                        <article className="simple-policy" key={p.id}>
+                          <div>
+                            {p.demo && (
+                              <small className="badge">Fictional example</small>
+                            )}
+                            <h3>{p.title}</h3>
+                            <p>
+                              {classification.jurisdiction} ·{" "}
+                              {classification.policyTypes.join(", ") ||
+                                "Type needs review"}{" "}
+                              · {p.review}
+                            </p>
+                            {p.reportedDate && (
+                              <small>
+                                Effective {formatDate(p.reportedDate, true)}{" "}
+                                (unverified)
+                              </small>
+                            )}
+                          </div>
+                          <div className="detail-tools">
+                            <button
+                              className="btn secondary"
+                              onClick={() => setSelected(p.id)}
+                            >
+                              View Policy
+                            </button>
+                            {!p.archived && (
+                              <button
+                                className="btn primary"
+                                disabled={busy}
+                                onClick={() => analyze(p)}
+                              >
+                                Analyze Policy
+                              </button>
+                            )}
+                            {p.archived && (
+                              <button
+                                className="btn secondary"
+                                onClick={() =>
+                                  updatePolicy({ ...p, archived: false })
+                                }
+                              >
+                                Restore Policy
+                              </button>
+                            )}
+                          </div>
+                        </article>
+                      );
+                    })}
+                  {!state.policies.some(
+                    (p) =>
+                      p.archived === archive &&
+                      (reviewFilter === "all" || p.review === reviewFilter) &&
+                      matchesPolicyFilters(p, {
+                        jurisdiction,
+                        type: policyType,
+                        search,
+                      }),
+                  ) && <p role="status">No policies match these filters.</p>}
+                </section>
+              </>
+            )}
+          {view === "tasks" && demoRole !== "Scheduling" && (
+            <>
+              <h1>{roleInfo.tasks}</h1>
+              <p>
+                {demoRole === "Reviewer"
+                  ? "Inspect responsibilities connected to the policies you review."
+                  : "Track implementation actions and planning responsibilities."}
+              </p>
+              <button
+                className="btn primary"
+                onClick={() => setTask(blankTask(""))}
+              >
+                Create Task
+              </button>
               {[true, false].map((demo) => (
                 <section key={String(demo)}>
                   <h2>
                     {demo
-                      ? "Fictional demonstration policies"
-                      : "Uploaded public policies"}
+                      ? "DEMO — Fictional tasks"
+                      : "General and uploaded-policy tasks"}
                   </h2>
-                  {state.policies
-                    .filter(
-                      (p) =>
-                        p.demo === demo &&
-                        p.archived === archive &&
-                        (reviewFilter === "all" || p.review === reviewFilter) &&
-                        `${p.title} ${p.source}`
-                          .toLowerCase()
-                          .includes(search.toLowerCase()),
-                    )
-                    .map((p) => (
-                      <article className="simple-policy" key={p.id}>
-                        <div>
-                          {p.demo && <strong>{DEMO_LABEL}</strong>}
-                          <h3>{p.title}</h3>
-                          <p>
-                            {p.review} · Version {p.versions.length} · Added{" "}
-                            {formatDate(p.createdAt)}
-                          </p>
-                          <p>
-                            Reported effective date:{" "}
-                            {p.reportedDate
-                              ? `${p.reportedDate} (unverified)`
-                              : "Not verified"}
-                          </p>
-                          {p.source && (
-                            <OfficialLink url={p.source}>
-                              Original source
-                            </OfficialLink>
-                          )}
-                        </div>
-                        <div className="detail-tools">
-                          <button
-                            className="btn secondary"
-                            onClick={() => setSelected(p.id)}
-                          >
-                            View Policy
-                          </button>
-                          {!p.archived && (
-                            <button
-                              className="btn primary"
-                              disabled={busy}
-                              onClick={() => analyze(p)}
-                            >
-                              Analyze Policy
-                            </button>
-                          )}
-                          {p.archived && (
-                            <button
-                              className="btn secondary"
-                              onClick={() =>
-                                updatePolicy({ ...p, archived: false })
-                              }
-                            >
-                              Restore Policy
-                            </button>
-                          )}
-                        </div>
-                      </article>
-                    ))}
-                  {!demo && !state.policies.some((p) => !p.demo) && (
-                    <p>
-                      No public policies have been added yet. Import a policy or
-                      paste policy text to get started.
-                    </p>
-                  )}
+                  <div className="employee-task-grid">
+                    {visibleTasks
+                      .filter(
+                        (t) =>
+                          (!!t.policyId && demoIds.has(t.policyId)) === demo,
+                      )
+                      .map(card)}
+                  </div>
                 </section>
               ))}
             </>
           )}
-          {view === "tasks" && demoRole !== "Scheduling" && (
-            <>
-              <h1>{roleInfo.tasks}</h1>
-              <p>{demoRole === "Reviewer" ? "Inspect responsibilities connected to the policies you review." : "Track implementation actions and planning responsibilities."}</p>
-              <button className="btn primary" onClick={() => setTask(blankTask(""))}>Create Task</button>
-              {[true, false].map((demo) => <section key={String(demo)}>
-                <h2>{demo ? "DEMO — Fictional tasks" : "General and uploaded-policy tasks"}</h2>
-                <div className="employee-task-grid">{visibleTasks.filter((t) => (!!t.policyId && demoIds.has(t.policyId)) === demo).map(card)}</div>
-              </section>)}
-            </>
-          )}
           <details className="simple-disclosure">
             <summary>About this demo &amp; saved data</summary>
-            <p>Use public information only. Records save in this browser, not shared City storage. Other browsers have separate records. Clearing site data removes saved records.</p>
-            <p>This student prototype does not imply City adoption, legal approval, or compliance certification. Role choices are demonstration views, not employee accounts.</p>
+            <p>
+              Use public information only. Records save in this browser, not
+              shared City storage. Other browsers have separate records.
+              Clearing site data removes saved records.
+            </p>
+            <p>
+              This student prototype does not imply City adoption, legal
+              approval, or compliance certification. Role choices are
+              demonstration views, not employee accounts.
+            </p>
           </details>
         </main>
       </div>
-      {policy && (demoRole === "Reviewer" ? (
-        <PolicyReview key={policy.id} policy={policy} busy={busy}
-          onClose={() => setSelected("")} onAnalyze={async () => { await analyze(policy); }}
-          review={<ReviewForm policy={policy} save={updatePolicy} busy={busy} />} />
-      ) : (
-        <PolicyDetails
-          key={policy.id}
-          policy={policy}
-          busy={busy}
-          onClose={() => setSelected("")}
-          onAnalyze={async () => { await analyze(policy); }}
-          onCreatePlan={async (index) => { await openPlan(policy, index); }}
-          review={<ReviewForm policy={policy} save={updatePolicy} busy={busy} />}
-          management={!policy.demo && <>
-            <button className="btn secondary" onClick={() => { setSelected(""); setImporting("paste"); }}>Import an Updated Version</button>
-            <button className="btn secondary" disabled={busy} onClick={async () => {
-              if (window.confirm("Archive this policy? Its source, history and tasks will be retained.")) {
-                await updatePolicy({ ...policy, archived: true });
-                setSelected("");
-              }
-            }}>Archive Policy</button>
-          </>}
-        />
-      ))}
+      {policy &&
+        (demoRole === "Reviewer" ? (
+          <PolicyReview
+            key={policy.id}
+            policy={policy}
+            busy={busy}
+            classification={
+              <ClassificationEditor
+                key={`${policy.id}-${policy.updatedAt}`}
+                policy={policy}
+                save={async (value) =>
+                  updatePolicy({
+                    ...policy,
+                    ...value,
+                    updatedAt: new Date().toISOString(),
+                  })
+                }
+              />
+            }
+            onClose={() => setSelected("")}
+            onAnalyze={async () => {
+              await analyze(policy);
+            }}
+            review={
+              <ReviewForm policy={policy} save={updatePolicy} busy={busy} />
+            }
+          />
+        ) : (
+          <PolicyDetails
+            key={policy.id}
+            policy={policy}
+            busy={busy}
+            onClose={() => setSelected("")}
+            onAnalyze={async () => {
+              await analyze(policy);
+            }}
+            onCreatePlan={async (index) => {
+              await openPlan(policy, index);
+            }}
+            review={
+              <ReviewForm policy={policy} save={updatePolicy} busy={busy} />
+            }
+            management={
+              <>
+                <ClassificationEditor
+                  key={`${policy.id}-${policy.updatedAt}`}
+                  policy={policy}
+                  save={async (value) =>
+                    updatePolicy({
+                      ...policy,
+                      ...value,
+                      updatedAt: new Date().toISOString(),
+                    })
+                  }
+                />
+                {!policy.demo && (
+                  <>
+                    <button
+                      className="btn secondary"
+                      onClick={() => {
+                        setSelected("");
+                        setImporting("paste");
+                      }}
+                    >
+                      Import an Updated Version
+                    </button>
+                    <button
+                      className="btn secondary"
+                      disabled={busy}
+                      onClick={async () => {
+                        if (
+                          window.confirm(
+                            "Archive this policy? Its source, history and tasks will be retained.",
+                          )
+                        ) {
+                          await updatePolicy({ ...policy, archived: true });
+                          setSelected("");
+                        }
+                      }}
+                    >
+                      Archive Policy
+                    </button>
+                  </>
+                )}
+              </>
+            }
+          />
+        ))}
       {importing && (
         <PublicImport
           mode={importing}
@@ -617,6 +823,7 @@ export default function MeetingDemo() {
             const at = new Date().toISOString(),
               existing = state.policies.find((p) => p.id === form.target);
             const p: DemoPolicy = {
+              ...form.classification,
               id: existing?.id || crypto.randomUUID(),
               title: form.title,
               text: form.text,
@@ -696,7 +903,10 @@ export default function MeetingDemo() {
                 assignee: r.assignee,
                 priority: r.priority,
                 dueDate: r.dueDate || null,
-                sourceQuote: plan.analysis?.actions[r.index]?.quote || old?.sourceQuote || "",
+                sourceQuote:
+                  plan.analysis?.actions[r.index]?.quote ||
+                  old?.sourceQuote ||
+                  "",
               };
               const at = tasks.findIndex((t) => t.id === id);
               if (at >= 0) tasks[at] = next;
@@ -745,37 +955,136 @@ export default function MeetingDemo() {
     </div>
   );
 }
-function ReviewForm({ policy, save, busy }: {
-  policy: DemoPolicy; save: (p: DemoPolicy) => Promise<void>; busy: boolean;
+function ReviewForm({
+  policy,
+  save,
+  busy,
+}: {
+  policy: DemoPolicy;
+  save: (p: DemoPolicy) => Promise<void>;
+  busy: boolean;
 }) {
-  const [name, setName] = useState(policy.reviewer), [comments, setComments] = useState(policy.comments),
+  const [name, setName] = useState(policy.reviewer),
+    [comments, setComments] = useState(policy.comments),
     [concerns, setConcerns] = useState(policy.reviewConcerns || ""),
-    [status, setStatus] = useState(policy.review === "Reviewed" || policy.review === "Needs Revision" ? policy.review : "Pending Review"),
+    [status, setStatus] = useState(
+      policy.review === "Reviewed" || policy.review === "Needs Revision"
+        ? policy.review
+        : "Pending Review",
+    ),
     [error, setError] = useState("");
-  return <form className="form-stack review-decision-form" onSubmit={async (event) => {
-    event.preventDefault(); setError("");
-    const button = (event.nativeEvent as SubmitEvent).submitter as HTMLButtonElement | null;
-    const decision = button?.name === "decision" ? button.value : status;
-    if (decision === "Needs Revision" && !comments.trim() && !concerns.trim()) {
-      setError("Explain what needs correction in the review notes or concerns."); return;
-    }
-    try {
-      await save({ ...policy, reviewer: name.trim(), comments, reviewConcerns: concerns,
-        review: decision, reviewDate: new Date().toISOString() });
-      setStatus(decision);
-    } catch { setError("Review was not saved. Your existing decision is unchanged. Please try again."); }
-  }}>
-    <div><h3>Review Decision</h3><p className="review-identity-note">Demo review only. Entered names are unverified labels, not authenticated employee identities or City approval.</p></div>
-    <div className="review-form-grid">
-      <Field label="Reviewer name"><input value={name} required maxLength={120} onChange={(event) => setName(event.target.value)} /></Field>
-      <Field label="Review status"><select value={status} onChange={(event) => setStatus(event.target.value)}>{["Pending Review", "Reviewed", "Needs Revision"].map((value) => <option key={value}>{value}</option>)}</select></Field>
-    </div>
-    <Field label="Review notes"><textarea value={comments} rows={3} onChange={(event) => setComments(event.target.value)} /></Field>
-    <Field label="Questions or concerns"><textarea value={concerns} rows={2} onChange={(event) => setConcerns(event.target.value)} /></Field>
-    <p>{policy.reviewDate ? `Date reviewed: ${formatDate(policy.reviewDate)} · ${policy.reviewer}` : "Date reviewed: not yet recorded"}</p>
-    {error && <p role="alert" className="error-box">{error}</p>}
-    <div className="workspace-actions"><button className="btn primary" type="submit" name="decision" value="Reviewed" disabled={busy}>Mark Reviewed</button><button className="btn secondary" type="submit" name="decision" value="Needs Revision" disabled={busy}>Needs Revision</button><button className="btn secondary" type="submit" disabled={busy}>Save Review</button></div>
-  </form>;
+  return (
+    <form
+      className="form-stack review-decision-form"
+      onSubmit={async (event) => {
+        event.preventDefault();
+        setError("");
+        const button = (event.nativeEvent as SubmitEvent)
+          .submitter as HTMLButtonElement | null;
+        const decision = button?.name === "decision" ? button.value : status;
+        if (
+          decision === "Needs Revision" &&
+          !comments.trim() &&
+          !concerns.trim()
+        ) {
+          setError(
+            "Explain what needs correction in the review notes or concerns.",
+          );
+          return;
+        }
+        try {
+          await save({
+            ...policy,
+            reviewer: name.trim(),
+            comments,
+            reviewConcerns: concerns,
+            review: decision,
+            reviewDate: new Date().toISOString(),
+          });
+          setStatus(decision);
+        } catch {
+          setError(
+            "Review was not saved. Your existing decision is unchanged. Please try again.",
+          );
+        }
+      }}
+    >
+      <div>
+        <h3>Review Decision</h3>
+        <p className="review-identity-note">
+          Demo review only. Entered names are unverified labels, not
+          authenticated employee identities or City approval.
+        </p>
+      </div>
+      <div className="review-form-grid">
+        <Field label="Reviewer name">
+          <input
+            value={name}
+            required
+            maxLength={120}
+            onChange={(event) => setName(event.target.value)}
+          />
+        </Field>
+        <Field label="Review status">
+          <select
+            value={status}
+            onChange={(event) => setStatus(event.target.value)}
+          >
+            {["Pending Review", "Reviewed", "Needs Revision"].map((value) => (
+              <option key={value}>{value}</option>
+            ))}
+          </select>
+        </Field>
+      </div>
+      <Field label="Review notes">
+        <textarea
+          value={comments}
+          rows={3}
+          onChange={(event) => setComments(event.target.value)}
+        />
+      </Field>
+      <Field label="Questions or concerns">
+        <textarea
+          value={concerns}
+          rows={2}
+          onChange={(event) => setConcerns(event.target.value)}
+        />
+      </Field>
+      <p>
+        {policy.reviewDate
+          ? `Date reviewed: ${formatDate(policy.reviewDate)} · ${policy.reviewer}`
+          : "Date reviewed: not yet recorded"}
+      </p>
+      {error && (
+        <p role="alert" className="error-box">
+          {error}
+        </p>
+      )}
+      <div className="workspace-actions">
+        <button
+          className="btn primary"
+          type="submit"
+          name="decision"
+          value="Reviewed"
+          disabled={busy}
+        >
+          Mark Reviewed
+        </button>
+        <button
+          className="btn secondary"
+          type="submit"
+          name="decision"
+          value="Needs Revision"
+          disabled={busy}
+        >
+          Needs Revision
+        </button>
+        <button className="btn secondary" type="submit" disabled={busy}>
+          Save Review
+        </button>
+      </div>
+    </form>
+  );
 }
 function PublicTaskForm({
   task,
@@ -896,8 +1205,12 @@ function PublicImport({
     notes: string;
     target: string;
     importWarnings: string[];
+    classification: Classification;
   }) => Promise<void>;
 }) {
+  const [classification, setClassification] = useState<Classification>(
+    suggestClassification({ title: "" }),
+  );
   const [f, setF] = useState({
       title: "",
       text: "",
@@ -925,10 +1238,18 @@ function PublicImport({
           setError("");
           try {
             if (f.text.length > PUBLIC_DOCUMENT_LIMITS.characters)
-              throw new Error("This policy exceeds 5 million characters. Import it in separate parts; no text will be cut off.");
+              throw new Error(
+                "This policy exceeds 5 million characters. Import it in separate parts; no text will be cut off.",
+              );
             if (f.source && !/^https?:\/\//i.test(f.source))
               throw new Error("Use an http or https source URL.");
-            await onSave({ ...f, date });
+            await onSave({
+              ...f,
+              date,
+              classification: classification.classificationReviewed
+                ? classification
+                : suggestClassification(f),
+            });
           } catch (e) {
             setError((e as Error).message);
           } finally {
@@ -947,7 +1268,11 @@ function PublicImport({
               <input
                 type="file"
                 accept=".pdf,.docx,.txt"
-                onChange={(e) => { setFile(e.target.files?.[0] || null); setF({ ...f, text: "", importWarnings: [] }); setError(""); }}
+                onChange={(e) => {
+                  setFile(e.target.files?.[0] || null);
+                  setF({ ...f, text: "", importWarnings: [] });
+                  setError("");
+                }}
               />
             </Field>
             <button
@@ -960,7 +1285,9 @@ function PublicImport({
                 setError("");
                 try {
                   if (file.size > PUBLIC_DOCUMENT_LIMITS.fileBytes)
-                    throw new Error("The maximum upload size is 20 MB. Compress the file or import it in separate parts.");
+                    throw new Error(
+                      "The maximum upload size is 20 MB. Compress the file or import it in separate parts.",
+                    );
                   const fd = new FormData();
                   fd.append("file", file);
                   const r = await employeeRequest(
@@ -987,7 +1314,15 @@ function PublicImport({
         <Field label="Save as">
           <select
             value={f.target}
-            onChange={(e) => setF({ ...f, target: e.target.value })}
+            onChange={(e) => {
+              setF({ ...f, target: e.target.value });
+              const existing = policies.find((p) => p.id === e.target.value);
+              setClassification(
+                existing
+                  ? classificationOf(existing)
+                  : suggestClassification(f),
+              );
+            }}
           >
             <option value="">New public policy</option>
             {policies.map((p) => (
@@ -1024,8 +1359,24 @@ function PublicImport({
             onChange={(e) => setF({ ...f, text: e.target.value })}
           />
         </Field>
-        <p role="status">{f.text.length.toLocaleString()} characters · full text will be saved and scanned in sections</p>
-        {f.importWarnings.map((warning, i) => <p key={i} className="notice">{warning}</p>)}
+        <p role="status">
+          {f.text.length.toLocaleString()} characters · full text will be saved
+          and scanned in sections
+        </p>
+        {f.importWarnings.map((warning, i) => (
+          <p key={i} className="notice">
+            {warning}
+          </p>
+        ))}
+        <ClassificationFields
+          value={
+            classification.classificationReviewed
+              ? classification
+              : suggestClassification(f)
+          }
+          onChange={setClassification}
+          onSuggest={() => setClassification(suggestClassification(f))}
+        />
         <Field label="Notes or bill number">
           <textarea
             value={f.notes}
@@ -1067,15 +1418,23 @@ function ActionPlan({
   ) => Promise<void>;
 }) {
   const [rows, setRows] = useState(
-      policy.analysis!.actions.map((a, index) => {
-        const existing = existingTasks.find((task) => task.id === `${policy.id}-action-${index}`);
-        return ({
-        index,
-        title: existing?.title || a.text.split(" Reason:")[0],
-        assignee: existing?.assignee ?? (policy.demo ? "Example housing team" : ""),
-        priority: existing?.priority || "Normal",
-        dueDate: existing?.dueDate || "",
-      }); }).filter((row) => initialAction === undefined || row.index === initialAction),
+      policy
+        .analysis!.actions.map((a, index) => {
+          const existing = existingTasks.find(
+            (task) => task.id === `${policy.id}-action-${index}`,
+          );
+          return {
+            index,
+            title: existing?.title || a.text.split(" Reason:")[0],
+            assignee:
+              existing?.assignee ?? (policy.demo ? "Example housing team" : ""),
+            priority: existing?.priority || "Normal",
+            dueDate: existing?.dueDate || "",
+          };
+        })
+        .filter(
+          (row) => initialAction === undefined || row.index === initialAction,
+        ),
     ),
     [error, setError] = useState("");
   return (
@@ -1148,7 +1507,11 @@ function ActionPlan({
               </select>
             </Field>
             <Field label={`Staff target for action ${r.index + 1}`}>
-              <input type="date" name={`due-${r.index}`} defaultValue={r.dueDate} />
+              <input
+                type="date"
+                name={`due-${r.index}`}
+                defaultValue={r.dueDate}
+              />
             </Field>
             <blockquote>{policy.analysis!.actions[r.index].quote}</blockquote>
           </section>

@@ -27,13 +27,8 @@ const hasMigrationTable = !!db
     "SELECT name FROM sqlite_master WHERE type='table' AND name='_NavigatorMigration'",
   )
   .get();
-const pending =
-  !hasMigrationTable ||
-  !db
-    .prepare(
-      "SELECT name FROM _NavigatorMigration WHERE name='002_employee_workflow'",
-    )
-    .get();
+const migrations = ["001_baseline", "002_employee_workflow", "003_outlook_classification"];
+const pending = !hasMigrationTable || migrations.some((name) => !db.prepare("SELECT name FROM _NavigatorMigration WHERE name=?").get(name));
 if (existing && pending) {
   await mkdir(resolve(dirname(path), "backups"), {
     recursive: true,
@@ -50,7 +45,7 @@ if (existing && pending) {
 db.exec(
   "CREATE TABLE IF NOT EXISTS _NavigatorMigration (name TEXT PRIMARY KEY, appliedAt TEXT NOT NULL)",
 );
-for (const name of ["001_baseline", "002_employee_workflow"]) {
+for (const name of migrations) {
   if (db.prepare("SELECT name FROM _NavigatorMigration WHERE name=?").get(name))
     continue;
   db.exec("PRAGMA foreign_keys=OFF; BEGIN IMMEDIATE;");

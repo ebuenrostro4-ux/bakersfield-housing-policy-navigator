@@ -17,6 +17,8 @@ const env = {
   NEXT_PUBLIC_SHARED_DEMO: "false",
   ALLOW_TRAINING_SEED: "false",
   AI_MODE: "demo",
+  OUTLOOK_ENABLED: "false",
+  OUTLOOK_IT_APPROVED: "false",
 };
 const password = randomBytes(20).toString("hex"),
   salt = randomBytes(16).toString("hex"),
@@ -122,6 +124,11 @@ try {
     check(r.status === 200, `Provisioned ${role} signs in`);
     cookies[role] = r.cookie;
   }
+  check((await call("/api/outlook/status")).status === 401, "Outlook status requires employee authentication");
+  check((await call("/api/outlook/status", {cookie:cookies.viewer})).status === 403, "Viewer cannot connect or read employee calendars");
+  const outlook = await call("/api/outlook/status", {cookie:cookies.staff});
+  check(outlook.status === 200 && outlook.data.enabled === false && outlook.data.connected === false, "Disabled Outlook reports setup required without a fake connection");
+  for (const path of ["/api/outlook/connect", "/api/outlook/events", "/api/outlook/sync"]) check((await call(path, {method:"POST", cookie:cookies.staff, body:{}})).status === 503, `${path} is disabled until approval and credentials exist`);
   check(
     (await call("/api/workspace", { cookie: cookies.staff })).data.policies
       .length === 0,
@@ -174,6 +181,7 @@ try {
       sourceUrl: "https://www.hcd.ca.gov/apr",
       reportedEffectiveDate: "2027-01-01",
       notes: "Test-only note",
+      jurisdiction:"State",policyTypes:["Zoning","Land Use"],classificationReviewed:true,
     },
   });
   check(
@@ -181,6 +189,12 @@ try {
     "Copy/paste and reviewed extraction save a policy",
   );
   const id = saved.data.policy.id;
+  check(saved.data.policy.jurisdiction === "State" && saved.data.policy.policyTypes.join(",") === "Zoning,Land Use", "Imported multi-type classification persists");
+  check((await call(`/api/policies/${id}`, {method:"PATCH",cookie:cookies.viewer,body:{jurisdiction:"Local"}})).status === 403,"Viewer cannot alter classification");
+  check((await call(`/api/policies/${id}`, {method:"PATCH",cookie:cookies.staff,body:{policyTypes:["Invalid"]}})).status === 400,"Classification rejects unknown types");
+  const classification = await call(`/api/policies/${id}`, {method:"PATCH",cookie:cookies.staff,body:{jurisdiction:"County",policyTypes:["Funding","Housing Planning"],classificationReviewed:true}});
+  check(classification.status === 200 && classification.data.policy.jurisdiction === "County" && classification.data.policy.verification !== "Verified", "Classification correction persists without legal verification");
+
   check(
     !saved.data.policy.effectiveDate && saved.data.policy.reportedEffectiveDate,
     "Reported date remains clearly unverified",
@@ -393,6 +407,7 @@ try {
     ).status === 403,
     "Viewer cannot replace policy documents",
   );
+  check(updated.data.policy.jurisdiction === "County" && updated.data.policy.policyTypes.join(",") === "Funding,Housing Planning", "Document replacement preserves saved classification for renewed review");
   const notices = await call("/api/workspace", { cookie: cookies.staff });
   check(
     notices.data.notifications.some((n) =>

@@ -2,6 +2,7 @@ import { requirePrivateWorkspace } from "@/lib/public-demo";
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import {
+  classificationData,
   ApiError,
   apiError,
   audit,
@@ -66,7 +67,9 @@ export async function POST(request: Request) {
     if (data.sourceText.length < 40)
       throw new ApiError(400, "Provide at least 40 characters of policy text.");
     const policy = await db.$transaction(async (tx) => {
-      const created = await tx.policy.create({ data });
+      const created = await tx.policy.create({
+        data: { ...data, ...classificationData(body, data) },
+      });
       await tx.follow.create({
         data: { userId: user.id, policyId: created.id },
       });

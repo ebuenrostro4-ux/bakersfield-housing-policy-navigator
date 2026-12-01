@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import type { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
 import {
+  classificationData,
   ApiError,
   apiError,
   audit,
@@ -36,7 +37,11 @@ export async function PATCH(
     const before = await db.policy.findUnique({ where: { id } });
     if (!before || before.sample || before.archived)
       throw new ApiError(404, "Policy not found.");
-    const data: Prisma.PolicyUpdateInput = {};
+    const data: Prisma.PolicyUpdateInput = classificationData(
+      body,
+      before,
+      true,
+    );
     for (const [key, max] of Object.entries({
       title: 240,
       billNumber: 100,

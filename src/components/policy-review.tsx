@@ -9,8 +9,8 @@ import { Modal, OfficialLink, formatDate } from "./ui";
 import SourceReader from "./source-reader";
 import { PolicyEvidence } from "./policy-details";
 
-export default function PolicyReview({ policy, review, busy, onClose, onAnalyze }: {
-  policy: DemoPolicy; review: ReactNode; busy: boolean; onClose: () => void; onAnalyze: () => Promise<void>;
+export default function PolicyReview({ policy, review, classification, busy, onClose, onAnalyze }: {
+  policy: DemoPolicy; classification?: ReactNode; review: ReactNode; busy: boolean; onClose: () => void; onAnalyze: () => Promise<void>;
 }) {
   const [error, setError] = useState("");
   const analysis = policy.analysis;
@@ -30,6 +30,7 @@ export default function PolicyReview({ policy, review, busy, onClose, onAnalyze 
         <section className="review-evidence-panel" aria-label="Source Evidence"><h3><FileText size={20} />Source Evidence</h3>
           {policy.source && /^https?:\/\//i.test(policy.source) ? <OfficialLink url={policy.source}>Open supplied source</OfficialLink> : <p className="workspace-eyebrow">{policy.demo ? "Fictional demonstration source" : "No official source link supplied"}</p>}
           {policy.reportedDate && <p>Reported effective date (unverified): {formatDate(policy.reportedDate, true)}</p>}
+          {classification}
           {policy.text ? <SourceReader text={policy.text} label="Review source" /> : <p>Original source text is unavailable.</p>}
           <details className="review-source-passages"><summary>Supporting source passages ({evidence.length})</summary>{evidence.map((claim, index) => <div className="policy-claim" key={index}>{claim.sourceLabel && <small>{claim.sourceLabel}</small>}<blockquote>{claim.quote}</blockquote></div>)}{!evidence.length && <p>No matching source passages are available.</p>}</details>
           {policy.importWarnings?.map((warning, index) => <p key={index} className="notice">{warning}</p>)}

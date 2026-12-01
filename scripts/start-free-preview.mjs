@@ -8,12 +8,15 @@ Object.assign(process.env, {
   APP_URL: origin.origin,
   FREE_PUBLIC_PREVIEW: "true",
   AI_MODE: "demo",
+  OUTLOOK_ENABLED: "false",
+  OUTLOOK_IT_APPROVED: "false",
   PUBLIC_DEMO: "false",
   NEXT_PUBLIC_SHARED_DEMO: "false",
   DEMO_MODE: "false",
   ALLOW_TRAINING_SEED: "false",
 });
 delete process.env.OPENAI_API_KEY;
+for (const name of ["OUTLOOK_CLIENT_SECRET", "OUTLOOK_TOKEN_ENCRYPTION_KEY"]) delete process.env[name];
 // No database setup, seeding or migrations. Public catalog responses never read employee records.
 const child = spawn(
   process.execPath,
